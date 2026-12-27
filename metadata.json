@@ -1,0 +1,6 @@
+{
+  "name": "Ironworks",
+  "description": "Minecraft Java 26+ iron farm datapack builder with interactive layer blueprints, file explorer, and one-click ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

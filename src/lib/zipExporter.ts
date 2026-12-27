@@ -1,0 +1,40 @@
+import JSZip from 'jszip';
+import { DatapackConfig, GeneratedFile } from '../types/datapack';
+import { getPackIconBlob } from './packIcon';
+
+export async function downloadDatapackZip(
+  config: DatapackConfig,
+  files: GeneratedFile[],
+): Promise<string> {
+  const zip = new JSZip();
+
+  for (const file of files) {
+    zip.file(file.path, file.content);
+  }
+
+  const iconBlob = await getPackIconBlob(config.mode);
+  if (iconBlob) {
+    zip.file('pack.png', iconBlob);
+  }
+
+  const safeNs = config.namespace.replace(/[^a-z0-9_]/g, '') || 'ironfarm';
+  const versionSuffix =
+    config.targetVersion === '26_1'
+      ? 'mc26.1'
+      : config.targetVersion === '26_2'
+        ? 'mc26.2'
+        : 'mc26plus';
+  const filename = `${safeNs}_${versionSuffix}.zip`;
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+  return filename;
+}
