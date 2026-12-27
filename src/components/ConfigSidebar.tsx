@@ -283,6 +283,13 @@ export function ConfigSidebar({
               </button>
             ))}
           </div>
+          {config.lootMultiplier > 1 &&
+            config.mode !== 'passive_engine' &&
+            config.targetVersion === 'universal_26' && (
+              <p className="text-[11px] text-amber-700 mt-1.5 leading-snug">
+                Pick a specific Java target (26.1, 26.2, 26.3, or 26.4) above to emit the matching loot table override.
+              </p>
+            )}
         </div>
 
         <div className="space-y-2 pt-1">

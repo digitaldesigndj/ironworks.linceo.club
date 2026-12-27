@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, FileCode, FileJson, FileText, Search } from 'lucide-react';
+import { Check, Copy, FileCode, FileJson, FileText, Search, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { GeneratedFile } from '../types/datapack';
+import { validateDatapackFiles } from '../lib/packValidator';
 import { SyntaxHighlighter } from './SyntaxHighlighter';
 
 interface CodeViewerProps {
@@ -11,6 +12,8 @@ export function CodeViewer({ files }: CodeViewerProps) {
   const [selectedPath, setSelectedPath] = useState<string>(files[0]?.path ?? 'pack.mcmeta');
   const [query, setQuery] = useState('');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+
+  const issues = useMemo(() => validateDatapackFiles(files), [files]);
 
   useEffect(() => {
     if (!files.some((f) => f.path === selectedPath)) {
@@ -68,6 +71,23 @@ export function CodeViewer({ files }: CodeViewerProps) {
           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
             <span className="tabular-nums">{filteredFiles.length} of {files.length} files</span>
             <span>+ pack.png (64×64)</span>
+          </div>
+          <div
+            className={`mt-2 flex items-center gap-1.5 text-[11px] font-medium ${
+              issues.length === 0 ? 'text-emerald-700' : 'text-red-700'
+            }`}
+          >
+            {issues.length === 0 ? (
+              <>
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Syntax check passed ({files.length} files)</span>
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{issues.length} syntax issue{issues.length === 1 ? '' : 's'} detected</span>
+              </>
+            )}
           </div>
         </div>
 

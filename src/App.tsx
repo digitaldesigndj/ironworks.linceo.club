@@ -317,7 +317,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="font-medium text-slate-700">Ironworks</span>
             <span aria-hidden="true">·</span>
-            <span>Java 26+ datapack generator (Formats 101–107)</span>
+            <span>Java 26+ datapack generator (Formats 101–129)</span>
           </div>
           <div className="flex items-center gap-4">
             <button

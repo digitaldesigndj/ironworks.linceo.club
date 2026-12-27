@@ -212,7 +212,14 @@ export function InstallGuide({
                       {JSON.stringify(v.maxFormat)}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600">
-                      Singular folders (<span className="font-mono">function/</span>, <span className="font-mono">loot_table/</span>), SNBT <span className="font-mono">click_event</span>, flat recipe keys
+                      Singular folders (<span className="font-mono">function/</span>, <span className="font-mono">loot_table/</span>), SNBT <span className="font-mono">click_event</span>,{' '}
+                      {v.uses26_3LootSchema ? (
+                        <><span className="font-mono">modifier</span> loot key</>
+                      ) : v.id === 'universal_26' ? (
+                        <>schema-neutral drops</>
+                      ) : (
+                        <><span className="font-mono">functions</span> loot key</>
+                      )}
                     </td>
                   </tr>
                 );

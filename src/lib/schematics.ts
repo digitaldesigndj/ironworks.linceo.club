@@ -282,7 +282,7 @@ export function buildSchematic(config: DatapackConfig): FarmSchematic {
     entities.push({
       type: 'marker',
       x: 2,
-      y: 2.5,
+      y: 2,
       z: 2,
       label: 'Foundry Core Anchor',
     });
@@ -360,7 +360,7 @@ export function buildSchematic(config: DatapackConfig): FarmSchematic {
     entities.push({
       type: 'marker',
       x: 4,
-      y: 0.5,
+      y: 0,
       z: 4,
       label: 'Farm Origin Anchor',
     });
@@ -468,7 +468,7 @@ export function buildSchematic(config: DatapackConfig): FarmSchematic {
   entities.push({
     type: 'marker',
     x: cx,
-    y: 0.5,
+    y: 0,
     z: cz,
     label: 'Farm Origin Anchor',
   });

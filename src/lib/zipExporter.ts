@@ -23,7 +23,11 @@ export async function downloadDatapackZip(
       ? 'mc26.1'
       : config.targetVersion === '26_2'
         ? 'mc26.2'
-        : 'mc26plus';
+        : config.targetVersion === '26_3'
+          ? 'mc26.3'
+          : config.targetVersion === '26_4'
+            ? 'mc26.4'
+            : 'mc26.1-26.4';
   const filename = `${safeNs}_${versionSuffix}.zip`;
 
   const blob = await zip.generateAsync({ type: 'blob' });

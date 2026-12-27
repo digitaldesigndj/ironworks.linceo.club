@@ -16,6 +16,52 @@ function fmtRel(n: number): string {
   return n === 0 ? '~' : `~${n}`;
 }
 
+function escapeSnbt(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+}
+
+function buildLootCountEntry(
+  itemId: string,
+  min: number,
+  max: number,
+  use26_3Schema: boolean,
+): Record<string, unknown> {
+  if (min === 1 && max === 1) {
+    return {
+      type: 'minecraft:item',
+      name: itemId,
+    };
+  }
+  const count =
+    min === max
+      ? min
+      : {
+          type: 'minecraft:uniform',
+          min,
+          max,
+        };
+  if (use26_3Schema) {
+    return {
+      type: 'minecraft:item',
+      name: itemId,
+      modifier: {
+        type: 'minecraft:set_count',
+        count,
+      },
+    };
+  }
+  return {
+    type: 'minecraft:item',
+    name: itemId,
+    functions: [
+      {
+        function: 'minecraft:set_count',
+        count,
+      },
+    ],
+  };
+}
+
 function blockPlacementPriority(blk: VoxelBlock): number {
   if (blk.id === 'minecraft:water' || blk.id === 'minecraft:lava') return 6;
   if (blk.id === 'minecraft:oak_wall_sign' || blk.id === 'minecraft:oak_fence_gate') return 5;
@@ -173,10 +219,11 @@ export function generateDatapackFiles(
   loadLines.push(`execute unless score #interval ${ns}.timer matches 1.. run scoreboard players set #interval ${ns}.timer ${cycleTicks}`);
   loadLines.push(`execute unless score #active ${ns}.state matches 0.. run scoreboard players set #active ${ns}.state 0`);
   loadLines.push(`execute unless score #paused ${ns}.paused matches 0.. run scoreboard players set #paused ${ns}.paused 0`);
+  const safePackName = escapeSnbt(config.packName.trim() || 'Ironworks Foundry');
   loadLines.push('');
   loadLines.push(`# Welcome message using Java 26+ SNBT text components`);
   loadLines.push(
-    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Loaded ",color:"gray"},{text:"${config.packName}",color:"white",bold:true},{text:" (${target.shortLabel}). ",color:"gray"},{text:"[Build Here]",color:"aqua",underlined:true,click_event:{action:"run_command",command:"/function ${ns}:build"},hover_event:{action:"show_text",value:{text:"Construct the iron farm centered at your feet",color:"yellow"}}}${
+    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Loaded ",color:"gray"},{text:"${safePackName}",color:"white",bold:true},{text:" (${target.shortLabel}). ",color:"gray"},{text:"[Build Here]",color:"aqua",underlined:true,click_event:{action:"run_command",command:"/function ${ns}:build"},hover_event:{action:"show_text",value:{text:"Construct the iron farm centered at your feet",color:"yellow"}}}${
       config.includeTriggerMenu
         ? `,{text:" "},{text:"[Menu]",color:"green",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 1"},hover_event:{action:"show_text",value:{text:"Open farm status & controls",color:"green"}}}`
         : ''
@@ -222,7 +269,7 @@ export function generateDatapackFiles(
       tickLines.push(`execute unless entity @e[type=minecraft:marker,tag=${ns}_anchor] run return 0`);
       tickLines.push(`scoreboard players add #hb ${ns}.timer 1`);
       tickLines.push(`execute if score #hb ${ns}.timer matches 100.. run scoreboard players set #hb ${ns}.timer 0`);
-      tickLines.push(`execute if score #hb ${ns}.timer matches 0 at @e[type=minecraft:marker,tag=${ns}_anchor] run particle minecraft:iron_nugget ~ ~4.5 ~ 0.6 0.3 0.6 0.01 3 normal`);
+      tickLines.push(`execute if score #hb ${ns}.timer matches 0 at @e[type=minecraft:marker,tag=${ns}_anchor] run particle minecraft:flame ~ ~5 ~ 0.6 0.3 0.6 0.01 3 normal`);
     } else {
       tickLines.push('# Particle heartbeat disabled in configuration.');
     }
@@ -241,28 +288,24 @@ export function generateDatapackFiles(
 
   // 5. Passive engine drop cycle + loot table
   if (config.mode === 'passive_engine') {
+    const isUniversal = config.targetVersion === 'universal_26';
     const ingotMin = config.lootMultiplier === 1 ? 1 : config.lootMultiplier;
     const ingotMax = config.lootMultiplier === 1 ? 2 : config.lootMultiplier * 2;
+    const use26_3 = target.uses26_3LootSchema;
+
+    // On Universal 26.1-26.4, omit functions/modifier completely so the table parses cleanly in ALL 26.x releases!
     const dropLoot: Record<string, unknown> = {
       type: 'minecraft:chest',
       pools: [
         {
-          rolls: 1,
+          rolls: isUniversal ? config.lootMultiplier : 1,
           entries: [
-            {
-              type: 'minecraft:item',
-              name: 'minecraft:iron_ingot',
-              functions: [
-                {
-                  function: 'minecraft:set_count',
-                  count: {
-                    type: 'minecraft:uniform',
-                    min: ingotMin,
-                    max: ingotMax,
-                  },
-                },
-              ],
-            },
+            buildLootCountEntry(
+              'minecraft:iron_ingot',
+              isUniversal ? 1 : ingotMin,
+              isUniversal ? 1 : ingotMax,
+              use26_3,
+            ),
           ],
         },
         ...(!config.includePoppyFilter
@@ -270,20 +313,7 @@ export function generateDatapackFiles(
               {
                 rolls: 1,
                 entries: [
-                  {
-                    type: 'minecraft:item',
-                    name: 'minecraft:poppy',
-                    functions: [
-                      {
-                        function: 'minecraft:set_count',
-                        count: {
-                          type: 'minecraft:uniform',
-                          min: 0,
-                          max: 1,
-                        },
-                      },
-                    ],
-                  },
+                  buildLootCountEntry('minecraft:poppy', 1, 1, use26_3),
                 ],
               },
             ]
@@ -291,16 +321,7 @@ export function generateDatapackFiles(
               {
                 rolls: 1,
                 entries: [
-                  {
-                    type: 'minecraft:item',
-                    name: 'minecraft:bone_meal',
-                    functions: [
-                      {
-                        function: 'minecraft:set_count',
-                        count: 1,
-                      },
-                    ],
-                  },
+                  buildLootCountEntry('minecraft:bone_meal', 1, 1, use26_3),
                 ],
               },
             ]),
@@ -311,7 +332,9 @@ export function generateDatapackFiles(
       path: `data/${ns}/loot_table/foundry_drop.json`,
       content: JSON.stringify(dropLoot, null, 2),
       language: 'json',
-      description: 'Loot table inserted directly into the hopper beneath each Foundry Core each cycle.',
+      description: isUniversal
+        ? 'Schema-neutral loot table compatible with Java 26.1 through 26.4 (uses rolls for multipliers).'
+        : `Loot table using Java ${target.shortLabel} (${use26_3 ? 'modifier' : 'functions'}) schema.`,
       category: 'loot_table',
     });
 
@@ -321,8 +344,8 @@ export function generateDatapackFiles(
       `scoreboard players add #cycles ${ns}.total 1`,
       ...(config.includeParticles
         ? [
-            'particle minecraft:lava ~ ~0.6 ~ 0.15 0.1 0.15 0.02 2 normal',
-            'particle minecraft:smoke ~ ~0.85 ~ 0.18 0.15 0.18 0.01 3 normal',
+            'particle minecraft:lava ~ ~1 ~ 0.15 0.1 0.15 0.02 2 normal',
+            'particle minecraft:smoke ~ ~1 ~ 0.18 0.15 0.18 0.01 3 normal',
             'playsound minecraft:block.anvil.place block @a[distance=..12] ~ ~ ~ 0.12 1.8',
           ]
         : []),
@@ -358,13 +381,13 @@ export function generateDatapackFiles(
     `fill ${fmtRel(minX)} ~ ${fmtRel(minZ)} ${fmtRel(maxX)} ${fmtRel(height)} ${fmtRel(maxZ)} minecraft:air replace`,
     ...compilePlacementCommands(schematic),
     '',
-    '# Place anchor marker for clean removal and status checks',
-    `summon minecraft:marker ~ ~0.5 ~ {Tags:["${ns}_anchor","${ns}_entity"]}`,
+    '# Place anchor marker at exact integer block coordinates for safe fill cleanup',
+    `summon minecraft:marker ~ ~ ~ {Tags:["${ns}_anchor","${ns}_entity"]}`,
   ];
 
   if (config.mode === 'passive_engine') {
     buildLines.push(
-      `summon minecraft:marker ~ ~2.5 ~ {Tags:["${ns}_core","${ns}_entity"]}`,
+      `summon minecraft:marker ~ ~2 ~ {Tags:["${ns}_core","${ns}_entity"]}`,
     );
   }
 
@@ -388,7 +411,7 @@ export function generateDatapackFiles(
   }
 
   buildLines.push(
-    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Built ${config.packName} (${width}×${height}×${depth}). ",color:"green"},{text:"Est. ~${schematic.estimatedRatePerHour.toLocaleString()} ingots/hr.",color:"gray"}]`,
+    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Built ${safePackName} (${width}×${height}×${depth}). ",color:"green"},{text:"Est. ~${schematic.estimatedRatePerHour.toLocaleString()} ingots/hr.",color:"gray"}]`,
   );
 
   files.push({
@@ -419,7 +442,7 @@ export function generateDatapackFiles(
         );
       } else if (ent.type === 'zombie') {
         popLines.push(
-          `summon minecraft:zombie ${pos} {PersistenceRequired:1b,CanPickUpLoot:0b,Tags:["${ns}_entity","${ns}_zombie"],CustomName:{text:"${ent.label}",color:"green"},equipment:{head:{id:"minecraft:iron_helmet",count:1}}}`,
+          `summon minecraft:zombie ${pos} {PersistenceRequired:1b,CanPickUpLoot:0b,Tags:["${ns}_entity","${ns}_zombie"],CustomName:{text:"${escapeSnbt(ent.label)}",color:"green"},equipment:{head:{id:"minecraft:iron_helmet",count:1}}}`,
         );
       }
     }
@@ -438,10 +461,10 @@ export function generateDatapackFiles(
     });
   }
 
-  // 8. remove.mcfunction
+  // 8. remove.mcfunction (strictly integer block_pos coordinates for /fill)
   const removeLines: string[] = [
     `# Cleanly removes the farm volume, anchored entities, and chunk loaders`,
-    `execute at @e[type=minecraft:marker,tag=${ns}_anchor] run fill ${fmtRel(minX)} ~-0.5 ${fmtRel(minZ)} ${fmtRel(maxX)} ${fmtRel(height - 0.5)} ${fmtRel(maxZ)} minecraft:air replace`,
+    `execute at @e[type=minecraft:marker,tag=${ns}_anchor] run fill ${fmtRel(minX)} ~ ${fmtRel(minZ)} ${fmtRel(maxX)} ${fmtRel(height)} ${fmtRel(maxZ)} minecraft:air replace`,
     ...(config.includeForceLoad
       ? [
           `execute at @e[type=minecraft:marker,tag=${ns}_anchor] run forceload remove ${fmtRel(minX)} ${fmtRel(minZ)} ${fmtRel(maxX)} ${fmtRel(maxZ)}`,
@@ -480,7 +503,7 @@ export function generateDatapackFiles(
     });
 
     const statusLines = [
-      `tellraw @s [{text:"\\n--- ${config.packName} Status ---\\n",color:"gold",bold:true},{text:"Target: ",color:"gray"},{text:"Minecraft Java ${target.shortLabel}\\n",color:"white"},{text:"Est. Rate: ",color:"gray"},{text:"~${schematic.estimatedRatePerHour.toLocaleString()} iron/hr\\n",color:"aqua"},{text:"Footprint: ",color:"gray"},{text:"${schematic.chunkFootprint}\\n",color:"white"},{text:"State: ",color:"gray"},{score:{name:"#active",objective:"${ns}.state"},color:"green"},{text:"  Paused: ",color:"gray"},{score:{name:"#paused",objective:"${ns}.paused"},color:"yellow"},{text:"\\n"},{text:"[Toggle Pause]",color:"yellow",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 2"},hover_event:{action:"show_text",value:{text:"Pause or resume passive timer",color:"yellow"}}},{text:"   "},{text:"[Reset Counter]",color:"gray",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 3"}}]`,
+      `tellraw @s [{text:"\\n--- ${safePackName} Status ---\\n",color:"gold",bold:true},{text:"Target: ",color:"gray"},{text:"Minecraft Java ${target.shortLabel}\\n",color:"white"},{text:"Est. Rate: ",color:"gray"},{text:"~${schematic.estimatedRatePerHour.toLocaleString()} iron/hr\\n",color:"aqua"},{text:"Footprint: ",color:"gray"},{text:"${schematic.chunkFootprint}\\n",color:"white"},{text:"State: ",color:"gray"},{score:{name:"#active",objective:"${ns}.state"},color:"green"},{text:"  Paused: ",color:"gray"},{score:{name:"#paused",objective:"${ns}.paused"},color:"yellow"},{text:"\\n"},{text:"[Toggle Pause]",color:"yellow",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 2"},hover_event:{action:"show_text",value:{text:"Pause or resume passive timer",color:"yellow"}}},{text:"   "},{text:"[Reset Counter]",color:"gray",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 3"}}]`,
     ];
     files.push({
       path: `data/${ns}/function/menu_status.mcfunction`,
@@ -593,8 +616,12 @@ export function generateDatapackFiles(
     });
   }
 
-  // 12. Optional iron_golem loot table override (when multiplier > 1)
-  if (config.lootMultiplier > 1 && config.mode !== 'passive_engine') {
+  // 12. Optional iron_golem loot table override (version-specific schema to avoid 26.3+ load errors)
+  if (
+    config.lootMultiplier > 1 &&
+    config.mode !== 'passive_engine' &&
+    config.targetVersion !== 'universal_26'
+  ) {
     const minIngots = 3 * config.lootMultiplier;
     const maxIngots = 5 * config.lootMultiplier;
     const lootTable = {
@@ -605,20 +632,7 @@ export function generateDatapackFiles(
               {
                 rolls: 1,
                 entries: [
-                  {
-                    type: 'minecraft:item',
-                    name: 'minecraft:poppy',
-                    functions: [
-                      {
-                        function: 'minecraft:set_count',
-                        count: {
-                          type: 'minecraft:uniform',
-                          min: 0,
-                          max: 2,
-                        },
-                      },
-                    ],
-                  },
+                  buildLootCountEntry('minecraft:poppy', 0, 2, target.uses26_3LootSchema),
                 ],
               },
             ]
@@ -626,20 +640,12 @@ export function generateDatapackFiles(
         {
           rolls: 1,
           entries: [
-            {
-              type: 'minecraft:item',
-              name: 'minecraft:iron_ingot',
-              functions: [
-                {
-                  function: 'minecraft:set_count',
-                  count: {
-                    type: 'minecraft:uniform',
-                    min: minIngots,
-                    max: maxIngots,
-                  },
-                },
-              ],
-            },
+            buildLootCountEntry(
+              'minecraft:iron_ingot',
+              minIngots,
+              maxIngots,
+              target.uses26_3LootSchema,
+            ),
           ],
         },
       ],
@@ -648,7 +654,7 @@ export function generateDatapackFiles(
       path: 'data/minecraft/loot_table/entities/iron_golem.json',
       content: JSON.stringify(lootTable, null, 2),
       language: 'json',
-      description: `Overrides vanilla iron golem drops to ${minIngots}–${maxIngots} iron ingots per kill.`,
+      description: `Overrides iron golem drops to ${minIngots}–${maxIngots} ingots using Java ${target.shortLabel} (${target.uses26_3LootSchema ? 'modifier' : 'functions'}) schema.`,
       category: 'loot_table',
     });
   }
