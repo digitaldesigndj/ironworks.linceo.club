@@ -228,6 +228,14 @@ export function InstallGuide({
           </table>
         </div>
       </div>
+
+      {/* Troubleshooting */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <h4 className="text-sm font-semibold text-slate-900">Troubleshooting Load Errors</h4>
+        <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+          If Minecraft still refuses to load the pack, verify it is placed in <span className="font-mono text-slate-800">datapacks/</span> (not <span className="font-mono text-slate-800">resourcepacks/</span>) and check the exact rejection line in <span className="font-mono text-slate-800">.minecraft/logs/latest.log</span> after searching for <span className="font-mono text-slate-800">{ns}</span> or <span className="font-mono text-slate-800">Failed to load</span>. You can also extract the ZIP directly into a subfolder inside <span className="font-mono text-slate-800">datapacks/</span> to confirm it contains <span className="font-mono text-slate-800">pack.mcmeta</span> and <span className="font-mono text-slate-800">data/</span> at its top level.
+        </p>
+      </div>
     </div>
   );
 }

@@ -9,12 +9,18 @@ export async function downloadDatapackZip(
   const zip = new JSZip();
 
   for (const file of files) {
-    zip.file(file.path, file.content);
+    zip.file(file.path, file.content, {
+      createFolders: false,
+    });
   }
 
   const iconBlob = await getPackIconBlob(config.mode);
   if (iconBlob) {
-    zip.file('pack.png', iconBlob);
+    const iconBytes = new Uint8Array(await iconBlob.arrayBuffer());
+    zip.file('pack.png', iconBytes, {
+      binary: true,
+      createFolders: false,
+    });
   }
 
   const safeNs = config.namespace.replace(/[^a-z0-9_]/g, '') || 'ironfarm';
@@ -30,7 +36,13 @@ export async function downloadDatapackZip(
             : 'mc26.1-26.4';
   const filename = `${safeNs}_${versionSuffix}.zip`;
 
-  const blob = await zip.generateAsync({ type: 'blob' });
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+    platform: 'UNIX',
+    mimeType: 'application/zip',
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

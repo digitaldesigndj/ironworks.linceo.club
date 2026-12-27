@@ -17,7 +17,22 @@ function fmtRel(n: number): string {
 }
 
 function escapeSnbt(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+  return value
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u00d7/g, 'x')
+    .replace(/\u00b7/g, '-')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .trim();
+}
+
+function toAscii(value: string): string {
+  return value
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u00d7/g, 'x')
+    .replace(/\u00b7/g, '-')
+    .replace(/[^\x20-\x7E\n]/g, '');
 }
 
 function buildLootCountEntry(
@@ -155,10 +170,11 @@ export function generateDatapackFiles(
   const target = VERSION_TARGETS[config.targetVersion];
   const files: GeneratedFile[] = [];
 
-  // 1. pack.mcmeta (Modern Java 26+ format range syntax)
+  // 1. pack.mcmeta (Modern Java 26+ format range syntax, pure ASCII description)
+  const rawDesc = config.description.trim() || `${config.packName} for Minecraft Java 26+`;
   const packMcmeta = {
     pack: {
-      description: config.description.trim() || `${config.packName} for Minecraft Java 26+`,
+      description: toAscii(rawDesc),
       min_format: target.minFormat,
       max_format: target.maxFormat,
     },
@@ -198,34 +214,39 @@ export function generateDatapackFiles(
           : 100 // 5s
       : 200;
 
+  const safePackName = escapeSnbt(config.packName.trim() || 'Ironworks Foundry') || 'Ironworks Foundry';
+  const asciiTargetShort = toAscii(target.shortLabel);
+  const asciiTargetLabel = toAscii(target.label);
+  const asciiFormat = toAscii(target.formatDisplay);
+  const asciiFootprint = toAscii(schematic.chunkFootprint);
+
   const loadLines: string[] = [
-    `# ${config.packName} — Load Initialization`,
-    `# Target: Minecraft Java ${target.label} (Data Pack Format ${target.formatDisplay})`,
+    `# ${safePackName} - Load Initialization`,
+    `# Target: Minecraft ${asciiTargetLabel} (Data Pack Format ${asciiFormat})`,
     `# Namespace: ${ns}`,
     '',
-    `scoreboard objectives add ${ns}.state dummy "Iron Farm State"`,
-    `scoreboard objectives add ${ns}.timer dummy "Cycle Timer"`,
-    `scoreboard objectives add ${ns}.total dummy "Cycles Completed"`,
-    `scoreboard objectives add ${ns}.paused dummy "Paused Flag"`,
+    `scoreboard objectives add ${ns}.state dummy {text:"Iron Farm State"}`,
+    `scoreboard objectives add ${ns}.timer dummy {text:"Cycle Timer"}`,
+    `scoreboard objectives add ${ns}.total dummy {text:"Cycles Completed"}`,
+    `scoreboard objectives add ${ns}.paused dummy {text:"Paused Flag"}`,
   ];
 
   if (config.includeTriggerMenu) {
-    loadLines.push(`scoreboard objectives add ${ns}.menu trigger "Iron Farm Menu"`);
+    loadLines.push(`scoreboard objectives add ${ns}.menu trigger {text:"Iron Farm Menu"}`);
     loadLines.push(`scoreboard players enable @a ${ns}.menu`);
   }
 
   loadLines.push('');
-  loadLines.push(`# Initialize default timer if unset`);
+  loadLines.push('# Initialize default timer if unset');
   loadLines.push(`execute unless score #interval ${ns}.timer matches 1.. run scoreboard players set #interval ${ns}.timer ${cycleTicks}`);
   loadLines.push(`execute unless score #active ${ns}.state matches 0.. run scoreboard players set #active ${ns}.state 0`);
   loadLines.push(`execute unless score #paused ${ns}.paused matches 0.. run scoreboard players set #paused ${ns}.paused 0`);
-  const safePackName = escapeSnbt(config.packName.trim() || 'Ironworks Foundry');
   loadLines.push('');
-  loadLines.push(`# Welcome message using Java 26+ SNBT text components`);
+  loadLines.push('# Welcome message using Java 26+ SNBT text components');
   loadLines.push(
-    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Loaded ",color:"gray"},{text:"${safePackName}",color:"white",bold:true},{text:" (${target.shortLabel}). ",color:"gray"},{text:"[Build Here]",color:"aqua",underlined:true,click_event:{action:"run_command",command:"/function ${ns}:build"},hover_event:{action:"show_text",value:{text:"Construct the iron farm centered at your feet",color:"yellow"}}}${
+    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Loaded ",color:"gray"},{text:"${safePackName}",color:"white",bold:true},{text:" (${asciiTargetShort}). ",color:"gray"},{text:"[Build Here]",color:"aqua",underlined:true,click_event:{action:"run_command",command:"/function ${ns}:build"},hover_event:{action:"show_text",value:{text:"Construct the iron farm centered at your feet",color:"yellow"}}}${
       config.includeTriggerMenu
-        ? `,{text:" "},{text:"[Menu]",color:"green",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 1"},hover_event:{action:"show_text",value:{text:"Open farm status & controls",color:"green"}}}`
+        ? `,{text:" "},{text:"[Menu]",color:"green",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 1"},hover_event:{action:"show_text",value:{text:"Open farm status and controls",color:"green"}}}`
         : ''
     }]`,
   );
@@ -240,7 +261,7 @@ export function generateDatapackFiles(
 
   // 4. tick.mcfunction
   const tickLines: string[] = [
-    `# ${config.packName} — Lightweight Tick Loop`,
+    `# ${safePackName} - Lightweight Tick Loop`,
     '# Zero idle entity scanning: only acts when a farm anchor exists.',
     '',
   ];
@@ -367,9 +388,9 @@ export function generateDatapackFiles(
   const maxZ = depth - 1 - originZ;
 
   const buildLines: string[] = [
-    `# ${config.packName} — Auto-Builder Schematic`,
-    `# Footprint: ${width} (X) × ${height} (Y) × ${depth} (Z) — centered at player feet (~ ~ ~)`,
-    `# Est. Output: ~${schematic.estimatedRatePerHour.toLocaleString()} iron ingots/hr`,
+    `# ${safePackName} - Auto-Builder Schematic`,
+    `# Footprint: ${width} (X) x ${height} (Y) x ${depth} (Z) - centered at player feet (~ ~ ~)`,
+    `# Est. Output: ~${schematic.estimatedRatePerHour} iron ingots/hr`,
     '',
     '# Remove any previous anchor marker at this exact spot',
     `kill @e[type=minecraft:marker,tag=${ns}_anchor,distance=..2]`,
@@ -411,7 +432,7 @@ export function generateDatapackFiles(
   }
 
   buildLines.push(
-    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Built ${safePackName} (${width}×${height}×${depth}). ",color:"green"},{text:"Est. ~${schematic.estimatedRatePerHour.toLocaleString()} ingots/hr.",color:"gray"}]`,
+    `tellraw @a [{text:"[Ironworks] ",color:"gold",bold:true},{text:"Built ${safePackName} (${width}x${height}x${depth}). ",color:"green"},{text:"Est. ~${schematic.estimatedRatePerHour} ingots/hr.",color:"gray"}]`,
   );
 
   files.push({
@@ -503,7 +524,7 @@ export function generateDatapackFiles(
     });
 
     const statusLines = [
-      `tellraw @s [{text:"\\n--- ${safePackName} Status ---\\n",color:"gold",bold:true},{text:"Target: ",color:"gray"},{text:"Minecraft Java ${target.shortLabel}\\n",color:"white"},{text:"Est. Rate: ",color:"gray"},{text:"~${schematic.estimatedRatePerHour.toLocaleString()} iron/hr\\n",color:"aqua"},{text:"Footprint: ",color:"gray"},{text:"${schematic.chunkFootprint}\\n",color:"white"},{text:"State: ",color:"gray"},{score:{name:"#active",objective:"${ns}.state"},color:"green"},{text:"  Paused: ",color:"gray"},{score:{name:"#paused",objective:"${ns}.paused"},color:"yellow"},{text:"\\n"},{text:"[Toggle Pause]",color:"yellow",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 2"},hover_event:{action:"show_text",value:{text:"Pause or resume passive timer",color:"yellow"}}},{text:"   "},{text:"[Reset Counter]",color:"gray",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 3"}}]`,
+      `tellraw @s [{text:"\\n--- ${safePackName} Status ---\\n",color:"gold",bold:true},{text:"Target: ",color:"gray"},{text:"Minecraft ${asciiTargetShort}\\n",color:"white"},{text:"Est. Rate: ",color:"gray"},{text:"~${schematic.estimatedRatePerHour} iron/hr\\n",color:"aqua"},{text:"Footprint: ",color:"gray"},{text:"${asciiFootprint}\\n",color:"white"},{text:"State: ",color:"gray"},{score:{name:"#active",objective:"${ns}.state"},color:"green"},{text:"  Paused: ",color:"gray"},{score:{name:"#paused",objective:"${ns}.paused"},color:"yellow"},{text:"\\n"},{text:"[Toggle Pause]",color:"yellow",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 2"},hover_event:{action:"show_text",value:{text:"Pause or resume passive timer",color:"yellow"}}},{text:"   "},{text:"[Reset Counter]",color:"gray",underlined:true,click_event:{action:"run_command",command:"/trigger ${ns}.menu set 3"}}]`,
     ];
     files.push({
       path: `data/${ns}/function/menu_status.mcfunction`,
@@ -530,7 +551,7 @@ export function generateDatapackFiles(
     });
   }
 
-  // 10. Optional survival crafting recipe (flat string keys for 1.21.2+ / Java 26+)
+  // 10. Optional survival crafting recipe (minimal Java 26+ flat-key syntax)
   if (config.includeRecipe) {
     const recipe = {
       type: 'minecraft:crafting_shaped',
@@ -547,27 +568,11 @@ export function generateDatapackFiles(
         id: 'minecraft:paper',
         count: 1,
         components: {
-          'minecraft:item_name': {
-            text: `${config.packName} Blueprint`,
-            color: 'gold',
-            bold: true,
-          },
+          'minecraft:item_name': `${toAscii(config.packName.trim() || 'Ironworks Foundry')} Blueprint`,
           'minecraft:lore': [
-            {
-              text: `Java ${target.shortLabel} · ~${schematic.estimatedRatePerHour.toLocaleString()} iron/hr`,
-              color: 'gray',
-              italic: false,
-            },
-            {
-              text: `Run /function ${ns}:build at desired center`,
-              color: 'aqua',
-              italic: false,
-            },
+            `Minecraft ${asciiTargetShort} - Est. ~${schematic.estimatedRatePerHour} iron/hr`,
+            `Run /function ${ns}:build at desired center`,
           ],
-          'minecraft:custom_data': {
-            ironworks_kit: true,
-            namespace: ns,
-          },
         },
       },
     };
@@ -575,7 +580,7 @@ export function generateDatapackFiles(
       path: `data/${ns}/recipe/iron_farm_kit.json`,
       content: JSON.stringify(recipe, null, 2),
       language: 'json',
-      description: 'Survival crafting recipe using Java 26+ flat-key ingredients and item components.',
+      description: 'Survival crafting recipe using minimal Java 26+ flat-key ingredients and string item components.',
       category: 'recipe',
     });
   }
@@ -587,13 +592,8 @@ export function generateDatapackFiles(
         icon: {
           id: 'minecraft:iron_ingot',
         },
-        title: {
-          text: config.packName,
-          color: 'gold',
-        },
-        description: {
-          text: `Deploy an automated iron foundry (~${schematic.estimatedRatePerHour.toLocaleString()} ingots/hr).`,
-        },
+        title: toAscii(config.packName.trim() || 'Ironworks Foundry'),
+        description: `Deploy an automated iron foundry (~${schematic.estimatedRatePerHour} ingots/hr).`,
         frame: 'goal',
         show_toast: true,
         announce_to_chat: true,

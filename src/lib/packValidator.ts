@@ -36,6 +36,16 @@ export function validateDatapackFiles(files: GeneratedFile[]): ValidationIssue[]
   }
 
   for (const file of files) {
+    if (file.language === 'json' || file.language === 'mcfunction') {
+      if (/[^\x09\x0A\x0D\x20-\x7E]/.test(file.content)) {
+        issues.push({
+          file: file.path,
+          severity: 'error',
+          message: 'Contains non-ASCII characters.',
+        });
+      }
+    }
+
     if (file.language === 'json') {
       try {
         const parsed = JSON.parse(file.content);
@@ -83,6 +93,16 @@ export function validateDatapackFiles(files: GeneratedFile[]): ValidationIssue[]
               });
             }
           }
+        }
+
+        // Check scoreboard objectives add display names use text component objects
+        const objMatch = line.match(/^scoreboard\s+objectives\s+add\s+\S+\s+\S+\s+"[^"]*"$/);
+        if (objMatch) {
+          issues.push({
+            file: file.path,
+            severity: 'error',
+            message: `Line ${idx + 1}: scoreboard display name should use {text:"..."}.`,
+          });
         }
 
         // Check particle ID validity
